@@ -62,3 +62,27 @@ Desenho acordado:
   do init (drivers já carregados), o vibrador responde, o `execve` do init original sobe o
   Android como antes e o S-Boot respeita `recovery`/`download`. Log no `dmesg` com o prefixo
   `SBL:`.
+
+### 23/11/2026 — Onde guardar o estado dos slots (decisão de desenho)
+
+- O usuário apontou o risco da CACHE: o "Wipe" do TWRP, o factory reset e as OTAs a limpam.
+  Regra adotada: nada de que o SBL precise para iniciar pode depender de partição que o
+  recovery limpa. O `boot.img` sempre leva o SBL e um kernel completo (modo seguro).
+- Tabela dos slots na `misc` (1 MB, `/dev/block/by-name/misc`). Leitura no aparelho feita pelo
+  usuário (`od -A d -c`, só leitura):
+  - 0–2 KB: BCB do recovery (zerado no momento);
+  - 16.376: `CTAP` (desconhecido; limite da área de "wipe package" do AOSP, 16–32 KB);
+  - 32.896 e 32.960: dados binários e `roms` (área de sistema do Android, 32–64 KB);
+  - 520.192–520.976: bloco assinado da Samsung (`SignerVer03`, `G985FXXSNHXL1`,
+    `SM-G985F_EUR_XX_EKEY0`, `usr frp mrk misc.bin` e assinatura);
+  - o resto, até 1.048.576, zerado.
+- O AP do firmware Samsung (SM-G986B HYB1) traz `misc.bin` com 520.976 bytes:
+  `boot-recovery` + `--data_resizing` + `--delete_apn_changes` no início e o bloco assinado no
+  fim. Um flash do AP pelo Odin reescreve só até ~509 KB.
+- Decisão: tabela do SBL em **768 KB** (786.432), duas cópias de 4 KB (768 KB e 772 KB), cada uma
+  com assinatura `SBL1`, número de sequência e CRC32; grava-se sempre a cópia mais antiga e lê-se
+  a mais nova válida. Tabela ausente ou inválida = sem slots (modo seguro). O deslocamento 2048
+  fica reservado ao `bootloader_control` do AOSP, caso o A/B virtual seja feito um dia.
+- Kernels dos slots na CACHE, com perda tolerada: o SBL confere existência e SHA-256 do arquivo
+  e, se faltar ou não conferir, marca o slot como vazio e usa o kernel da `boot`.
+- Implementação ainda não feita (depende do `kexec`).
