@@ -28,6 +28,7 @@ while [[ $# -gt 0 ]]; do
     shift 2 || fail "falta o valor de $1"
 done
 [[ -f $base ]] || fail 'informe --base com um boot.img ou um ZIP de kernel.'
+mkdir -p "$saida"; saida=$(cd -- "$saida" && pwd)
 sbl_check
 
 mkdir -p "$SBL_OUT_DIR"; tmp=$(mktemp -d "$SBL_OUT_DIR/.tmp.XXXXXX"); trap 'rm -rf -- "$tmp"' EXIT
@@ -68,13 +69,21 @@ board=$(dd if="$base" bs=1 skip=48 count=16 status=none | tr -d '\0')
 
 # 3. Ramdisk: init original em /init.android, SBL em /init.
 mkdir "$tmp/rd"
-gzip -dc "$tmp/ramdisk.gz" > "$tmp/ramdisk.cpio" || fail 'ramdisk da base não é gzip'
+case $(od -An -tx1 -N4 "$tmp/ramdisk.gz" | tr -d ' \n') in
+    1f8b*) compressao=gzip; gzip -dc "$tmp/ramdisk.gz" > "$tmp/ramdisk.cpio" ;;
+    02214c18) compressao=lz4; lz4 -dc "$tmp/ramdisk.gz" > "$tmp/ramdisk.cpio" ;;
+    *) fail 'ramdisk da base sem compressão reconhecida (gzip ou lz4 legado)' ;;
+esac
 (cd "$tmp/rd" && cpio -idm --quiet --no-absolute-filenames < "$tmp/ramdisk.cpio")
 [[ -f $tmp/rd/init && ! -L $tmp/rd/init ]] || fail 'ramdisk da base sem /init regular'
 [[ ! -e $tmp/rd/init.android ]] || fail 'a base já tem /init.android (já é um boot do SBL?)'
 mv "$tmp/rd/init" "$tmp/rd/init.android"
 install -m 0750 "$tmp/sbl" "$tmp/rd/init"
-(cd "$tmp/rd" && find . -mindepth 1 | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) | gzip -9n > "$tmp/ramdisk-sbl.gz"
+# Datas fixas: a mesma base e a mesma fonte geram o mesmo boot.img.
+find "$tmp/rd" -exec touch -h -d @0 {} +
+(cd "$tmp/rd" && find . -mindepth 1 | LC_ALL=C sort | cpio -o -H newc -R 0:0 --renumber-inodes --ignore-devno --quiet) > "$tmp/ramdisk-sbl.cpio"
+if [[ $compressao == gzip ]]; then gzip -9n < "$tmp/ramdisk-sbl.cpio" > "$tmp/ramdisk-sbl.gz"
+else lz4 -l -12 --favor-decSpeed -c "$tmp/ramdisk-sbl.cpio" > "$tmp/ramdisk-sbl.gz"; fi
 
 # 4. boot.img.
 mkbootimg --kernel "$tmp/kernel" --ramdisk "$tmp/ramdisk-sbl.gz" --dtb "$tmp/dtb" --cmdline "$cmdline" \

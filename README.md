@@ -45,6 +45,27 @@ O instalador grava só a partição `boot` e recusa outro modelo (`ro.bootloader
 rodapé AVB é gerada em `out/keys/avb.pem` na primeira execução (não é verificada com
 flags=3).
 
+## Integração com as ROMs (HyOS990 e ShitStockMod)
+
+O SBL não compila kernel e não depende de uma ROM específica. Os dois projetos geram o boot do
+mesmo jeito (o `build.sh` do ExtremeKRNL produz `build/out/<modelo>/boot.img`, cada um com os
+seus patches), e o SBL entra depois disso:
+
+1. o projeto aplica, na própria árvore do ExtremeKRNL e depois dos seus patches, os patches de
+   `patches/kernel/` (na fase 0.1 não há nenhum);
+2. confere o `.config` com `scripts/checar_kernel.sh --config <objetos>/.config`;
+3. compila o kernel e monta o `boot.img` como sempre (no HyOS990, já com o `fstab` do port);
+4. passa esse `boot.img` por `scripts/build.sh --base boot.img --saida <pasta>` e usa o
+   resultado no lugar do original, nos pacotes que gravam a partição `boot`.
+
+Requisitos do `boot.img` de base: cabeçalho v2 com página de 2048 bytes, sem seção `second`,
+ramdisk gzip ou LZ4 legado com `/init` regular, DTB e rodapé AVB `Sha256Rsa4096`. A mesma base
+e a mesma fonte geram o mesmo `boot.img` (datas e inodes fixos na ramdisk); só a assinatura do
+rodapé AVB varia com a chave de cada máquina.
+
+A integração ainda não está ligada em nenhum dos dois projetos: fica para depois do primeiro
+teste no aparelho.
+
 ## Voltar ao boot anterior
 
 Instale pelo TWRP o ZIP de kernel usado como base. Se o SBL impedir o boot e o TWRP não abrir

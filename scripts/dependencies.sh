@@ -31,8 +31,8 @@ SBL_AVBROOT_URL="https://github.com/chenxiaolong/avbroot/releases/download/v$SBL
 SBL_AVBROOT_SHA256=ca8e1e02bc33f5569d5228f312ce1351d0244fecd2d2163cb5a3c1a283a6e4a3
 
 # Ferramentas do sistema (pacotes apt entre parênteses).
-SBL_SISTEMA=(curl unzip zip cpio gzip openssl sha256sum od dd cmp find sort)
-# curl unzip zip cpio gzip openssl (coreutils: sha256sum od dd sort; diffutils: cmp; findutils: find)
+SBL_SISTEMA=(curl unzip zip cpio gzip lz4 openssl sha256sum od dd cmp find sort)
+# curl unzip zip cpio gzip lz4 openssl (coreutils: sha256sum od dd sort; diffutils: cmp; findutils: find)
 
 export PATH="$SBL_TOOLS_DIR/bin:$PATH"
 

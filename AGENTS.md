@@ -86,3 +86,21 @@ Desenho acordado:
 - Kernels dos slots na CACHE, com perda tolerada: o SBL confere existência e SHA-256 do arquivo
   e, se faltar ou não conferir, marca o slot como vazio e usa o kernel da `boot`.
 - Implementação ainda não feita (depende do `kexec`).
+
+### 23/11/2026 — Compatível com HyOS990 e ShitStockMod; patches de kernel separados
+
+- Pedido do usuário: o SBL deve servir ao HyOS990 e à ShitStockMod (ambos com ExtremeKRNL, a
+  SSM sem alguns patches do HyOS990), entrar depois que o kernel é gerado e manter separados os
+  `.patch` de que precisa. Integração nos projetos adiada até o teste no aparelho.
+- Conferido: os dois geram o boot pelo `build.sh` do ExtremeKRNL (`build/out/<modelo>/boot.img`;
+  na SSM, `platform/exynos990/patches/extremekrnl/customize.sh` copia para `kernel/boot.img`).
+  O `scripts/build.sh --base` já é o ponto de integração comum.
+- `patches/kernel/` (LEIA-ME e `requisitos.txt` por fase) e `scripts/checar_kernel.sh`: fase 0.1
+  sem patches; o `.config` do ExtremeKRNL do HyOS990 atende a todos os requisitos da 0.1; a fase
+  `slots` acusa `CONFIG_KEXEC` ausente, como esperado.
+- `build.sh`: ramdisk LZ4 legado além de gzip (recomprime no mesmo formato; `lz4` no catálogo);
+  `--saida` relativa corrigida (o `zip` rodava dentro do temporário); datas fixas (`touch -d @0`)
+  e `cpio --renumber-inodes --ignore-devno`, para dois builds seguidos gerarem o mesmo
+  `boot.img` (conferido com `cmp`, byte a byte). README com a seção de integração.
+- Saída refeita: `ShitBootloader_G985F_20261123.img` SHA-256 `d80b8784…cd17a`, ZIP
+  `3f9b8863…79bf`. Não testado no aparelho.
