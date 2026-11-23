@@ -1,0 +1,64 @@
+# Regras e registro — ShitBootloader (SM)
+
+## Regras
+
+1. Escrever documentação, comentários e mensagens ao usuário somente em português brasileiro
+   (pt-BR), preservando nomes técnicos.
+2. Documentar toda alteração na mesma entrega: este arquivo (registro com motivo, arquivos,
+   verificações e pendências) e o README quando o uso mudar. Não apresentar plano como feito.
+3. Sem Python. Scripts em Bash em `scripts/`; código do SBL em C em `src/`.
+4. Tudo o que é baixado, compilado ou gerado fica em `out/` (`SBL_OUT_DIR`), inclusive
+   temporários (o `/tmp` da máquina tem cota pequena).
+5. Novas dependências só em `scripts/dependencies.sh`, com versão, URL e SHA-256.
+6. Dar crédito a autor, origem e licença de tudo o que vier de terceiros.
+7. Nunca registrar senhas nem dados pessoais do usuário.
+8. Commit só quando o usuário pedir; mensagens terminam com
+   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+## Contexto
+
+Projeto separado do port HyOS990 a pedido do usuário (23/11/2026). Motivação: o botão Power do
+aparelho está desgastado (hoje o TWRP exige passar pelo Download e gravar o cache), logs de
+boots com falha se perdem, e testar kernels novos (CIP) é arriscado sem volta automática.
+
+Desenho acordado:
+- Kernel do estágio = o próprio kernel do `boot.img` (ExtremeKRNL); o SBL é o `/init` da
+  ramdisk e o init original fica em `/init.android`.
+- Modo seguro: `execve` do init original no mesmo kernel (sem `kexec`).
+- TWRP e Download pelo motivo do reboot (`recovery`, `download`), que o S-Boot respeita.
+- Futuro: slots A/B de kernel com `kexec` e contador de tentativas (o kernel de base precisa de
+  `CONFIG_KEXEC`; o 4.19 ARM64 só tem `kexec_load`, então o `kexec-tools` monta a DTB a partir
+  de `/sys/firmware/fdt`); menu na tela; entrada para um segundo sistema (dual boot com Linux
+  de celular, ideia guardada sem data).
+
+## Registro
+
+### 23/11/2026 — Versão 0.1 (sem kexec)
+
+- Criados `src/sbl.c`, `scripts/dependencies.sh`, `scripts/build.sh`,
+  `installer/update-binary`, README, este arquivo, `CLAUDE.md`, `LICENSE` (GPL-3.0) e
+  `.gitignore`.
+- `sbl.c`: monta `devtmpfs`/`proc`/`sysfs`; vibra por `/sys/class/timed_output/vibrator`
+  (caminho visto nos logs do aparelho); procura as teclas de volume pelos bits `EV_KEY` em
+  `/dev/input/event*` e lê o estado com `EVIOCGKEY` durante 1,5 s (combinação firme por
+  0,4 s); acha a CACHE pelo `PARTNAME` em `/sys/class/block/*/uevent`, monta ext4 e copia
+  `/proc/last_kmsg` e o pstore (até 4 MiB por arquivo, 4 posições, `fsync`); reinicia com
+  `LINUX_REBOOT_CMD_RESTART2` e `recovery`/`download`; no modo seguro desmonta com
+  `MNT_DETACH` e faz `execve("/init.android", {"/init"})`. Se o `execve` falhar, reinicia
+  no recovery.
+- `build.sh`: compila estático com o NDK r25c (API 30), confere ELF ARM64, extrai kernel,
+  ramdisk e DTB do boot de base (cabeçalho v2, página 2048), recria a ramdisk (cpio newc,
+  dono 0:0, gzip -9n), gera o boot com os parâmetros do `cip_boot_teste.sh` do HyOS990,
+  confere o kernel embutido, aplica o rodapé AVB (`avbroot avb pack` com as informações do
+  boot de base, chave RSA-4096 gerada em `out/keys`) e monta o ZIP do TWRP (update-binary
+  em shell, sem binário externo; recusa outro modelo).
+- Verificações: `dependencies.sh install` baixou e conferiu `mkbootimg` e avbroot (NDK do
+  HyOS990 por `SBL_NDK_DIR`); build com a base `HyOS990_kernel_y2slte_20261123.zip`
+  (ExtremeKRNL) gerou `out/build/ShitBootloader_G985F_20261123.{img,zip}`. Conferido:
+  mesmo kernel, DTB, linha de comando, `board` e campos 28/44 da base; ramdisk com `init`
+  (SBL, estático ARM64) e `init.android` e `fstab.exynos990` idênticos aos da base; rodapé
+  AVB `boot` com `image_size` 61.865.984 (tamanho da partição).
+- **Não testado no aparelho.** Pontos a observar: as teclas aparecem em `/dev/input` antes
+  do init (drivers já carregados), o vibrador responde, o `execve` do init original sobe o
+  Android como antes e o S-Boot respeita `recovery`/`download`. Log no `dmesg` com o prefixo
+  `SBL:`.

@@ -1,0 +1,25 @@
+#!/sbin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ShitBootloader: instalador para o TWRP. Grava só a partição boot.
+# Argumentos do recovery: $1 versão da API, $2 descritor de saída, $3 caminho do ZIP.
+OUTFD=$2
+ZIP=$3
+ui_print() { echo "ui_print $1" > /proc/self/fd/$OUTFD; echo "ui_print" > /proc/self/fd/$OUTFD; }
+abortar() { ui_print "Erro: $1"; exit 1; }
+
+ui_print "ShitBootloader (SM)"
+case "$(getprop ro.bootloader)" in
+    *@MODELO@*) ;;
+    *) abortar "este pacote é do @MODELO@ (ro.bootloader=$(getprop ro.bootloader))." ;;
+esac
+DEST=/dev/block/by-name/boot
+[ -b "$DEST" ] || abortar "partição boot não encontrada."
+TMP=/tmp/shitbootloader
+rm -rf "$TMP"; mkdir -p "$TMP"
+unzip -o "$ZIP" boot.img -d "$TMP" >/dev/null || abortar "boot.img ausente no ZIP."
+ui_print "Gravando boot..."
+dd if="$TMP/boot.img" of="$DEST" bs=4096 || abortar "falha ao gravar a partição boot."
+sync
+rm -rf "$TMP"
+ui_print "Pronto. Ao iniciar: Volume + = TWRP, Volume - = Download, nada = Android."
+exit 0
