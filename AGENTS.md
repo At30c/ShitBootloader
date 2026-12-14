@@ -240,3 +240,14 @@ The entries below, from 24/11 to 02/12/2026, are the text recovered from the ses
 - Checks: `-Wall -Werror` static build with the NDK r25c passes; every string of the 0.3.0 binary
   recovered from the HyOS990 loader image is in the rebuilt one (only the embedded stb build path
   differs). Not tested on the device.
+- Device test of the rebuilt loader (14/12/2026, maintainer's phone, HyOS990 0.2.9, slot `_b`): the
+  installed 06/12 `loader.img` (`e4248510…`) with only `/init` replaced by the rebuilt SBL
+  (`loader-sbl-rebuilt.img`, `5288259a…`, HyOS990 `out/diagnostics/sbl-rebuilt-test-20261214/`),
+  written to `boot` and read back; backup in prism `boot_sbltest_prev.img` and a `kernel_trial`
+  (`slot=_b`, `restore=boot_sbltest_prev.img`). First boot: "ShitBootloader 0.3.0 started", display
+  1440x3200, volume keys and touchscreen found, choice android after the 5 s window, previous boot
+  judged confirmed, kexec of `_b`, "kernel trial of slot _b started", HyperOS booted (~70 s). Second
+  boot: "kernel trial of slot _b passed (confirmed boot)", trial file removed, HyperOS booted. The
+  boot partition keeps the rebuilt loader. The user checked the menu on screen: it looks right (most
+  of `display.c` was rewritten). Not checked yet: the Boot problem prompt and the rollback paths with
+  the rebuilt code.
