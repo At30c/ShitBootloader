@@ -1,0 +1,12 @@
+# ShitBootloader kernel requirements, read by scripts/check_kernel.sh.
+# Format: PHASE CONFIG_X=VALUE [reason]
+0.1 CONFIG_BLK_DEV_INITRD=y boot.img ramdisk
+0.1 CONFIG_DEVTMPFS=y /dev for keys, partitions and kmsg before init
+0.1 CONFIG_PROC_FS=y /proc/last_kmsg
+0.1 CONFIG_SYSFS=y CACHE lookup and vibrator
+0.1 CONFIG_INPUT_EVDEV=y /dev/input/event* of the keys
+0.1 CONFIG_KEYBOARD_GPIO=y volume keys
+0.1 CONFIG_EXT4_FS=y mount CACHE for the logs
+0.1 CONFIG_PSTORE=y previous boot logs
+0.1 CONFIG_PSTORE_RAM=y previous boot logs
+slots CONFIG_KEXEC=y kernel switch (kexec_load; 4.19 ARM64 has no kexec_file_load)
