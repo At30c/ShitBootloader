@@ -251,3 +251,10 @@ The entries below, from 24/11 to 02/12/2026, are the text recovered from the ses
   boot partition keeps the rebuilt loader. The user checked the menu on screen: it looks right (most
   of `display.c` was rewritten). Not checked yet: the Boot problem prompt and the rollback paths with
   the rebuilt code.
+- Boot problem with the rebuilt loader (14/12/2026, same phone): `test_fail_boots=2`, no kernel
+  trial. Two kexec boots of `_b` rebooted on purpose ("simulated failed boot"); the loader counted
+  them ("failed boots in a row: 1", then 2, from `boot=waiting` in the kernel log slots), logged
+  "rollback: slot _b is confirmed; nothing to roll back" and showed Boot problem; the user tapped
+  Try booting again ("bootloop prompt: touch on option 1", ~10 s), the kexec followed and HyperOS
+  booted; the hook removed itself. Not checked yet: the Recovery and Download choices and the slot
+  rollback with an A/B OTA.

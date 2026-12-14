@@ -55,8 +55,9 @@ logic of the same functions.
   bytes (original) and 727,840 bytes (rebuilt).
 - Not byte-identical (the rewritten functions and the stb version differ).
 - Device (14/12/2026): the rebuilt loader booted HyperOS twice through kexec and ended a kernel
-  trial on a confirmed boot (AGENTS.md). The menu looks right on screen (user check). Boot
-  problem and rollback not checked yet.
+  trial on a confirmed boot (AGENTS.md). The menu looks right on screen (user check), and Boot
+  problem came up after two failed boots and "Try booting again" booted the system. The slot
+  rollback is not checked yet.
 
 Recovery files (log extracts, simulator output, recovered binary) are kept in the HyOS990
 `out/analysis/sbl-recovery-20261213/`.
