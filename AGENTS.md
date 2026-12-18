@@ -283,3 +283,9 @@ The entries below, from 24/11 to 02/12/2026, are the text recovered from the ses
   On the device the same day (0.3.1 kept on prism as `boot_loader_0.3.1.img`): the 6.18 test image showed the
   initrd in /chosen, "Unpacking initramfs..." and the file only the loader's ramdisk carries; the normal boot to
   HyperOS is unchanged.
+- 0.3.3 (17/12/2026, on the device, not committed yet): before a one-shot test kernel the loader writes `Y` to
+  `/sys/module/decon/parameters/kexec_keep_config` (HyOS990 lineage patch 0029, loader kernel only), so the DECON is
+  stopped without its software reset and keeps its output, DSIM interface and DSC set-up for the test kernel.
+  Built on the 0029 loader kernel: HyOS990 `out/diagnostics/sbl-0.3.3/loader/` (44013a79...); 0.3.2 kept on prism as
+  `boot_loader_0.3.2.img`. Seen working: "DECON configuration kept for the test kernel" and the 6.18 read the kept
+  configuration. Normal boots unchanged.

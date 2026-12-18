@@ -939,15 +939,32 @@ int kexec_slot(int slot)
 	return kexec_fd(fd, slot, slot_suffix[slot], 0);
 }
 
+/*
+ * Before a test kernel the loader kernel (HyOS990 lineage patch 0029) stops the DECON without its
+ * software reset when decon.kexec_keep_config is set, so a kernel that only restarts the scan-out
+ * finds the display output, the DSIM interface and DSC set up (HyAndSSM 6.18, 17/12/2026).
+ */
+#define DECON_KEEP_CONFIG "/sys/module/decon/parameters/kexec_keep_config"
+
 int kexec_test_image(const char *path, int slot)
 {
-	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	int fd = open(path, O_RDONLY | O_CLOEXEC), ret;
 
 	if (fd < 0) {
 		klog("kexec: test image %s not readable: %d\n", path, errno);
 		return -ENOENT;
 	}
-	return kexec_fd(fd, slot, "test", 1);
+	ret = kexec_fd(fd, slot, "test", 1);
+	if (!ret) {
+		fd = open(DECON_KEEP_CONFIG, O_WRONLY | O_CLOEXEC);
+		if (fd < 0 || write(fd, "Y", 1) != 1)
+			klog("kexec: %s not set: %d\n", DECON_KEEP_CONFIG, errno);
+		else
+			klog("kexec: DECON configuration kept for the test kernel\n");
+		if (fd >= 0)
+			close(fd);
+	}
+	return ret;
 }
 
 void kexec_now(void)
