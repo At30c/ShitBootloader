@@ -258,3 +258,18 @@ The entries below, from 24/11 to 02/12/2026, are the text recovered from the ses
   Try booting again ("bootloop prompt: touch on option 1", ~10 s), the kexec followed and HyperOS
   booted; the hook removed itself. Not checked yet: the Recovery and Download choices and the slot
   rollback with an A/B OTA.
+- 0.3.1 (17/12/2026): one-shot test kernel for the HyAndSSM 6.18 work. When
+  `/cache/shitbootloader/test_boot.img` exists, the loader renames it to `test_boot.img.used`
+  (directory fsync), shows "Booting test kernel..." and kexecs it with the device tree from its own
+  boot.img v2 dtb section (refused without one) and `sbl.test=1` on the command line. No slot
+  state, failure counter, kexec marker or kernel trial is written, so the next start is a normal
+  one whatever the test kernel does. `kexec_slot` became `kexec_fd` (shared) with `kexec_slot` and
+  `kexec_test_image` on top; `image_dtb` reads the dtb section. Built for the S20+ LTE on the exact
+  loader kernel of the HyOS990 0028 loader (kernel bytes identical): HyOS990
+  `out/diagnostics/sbl-0.3.1/loader-0.3.1.img` (af862dd6...).
+- 0.3.1 on the device (17/12/2026, owner present): written to `boot` of the y2slte (the 0028 loader backup stays
+  on prism as `boot_loader_0028.img`). Six 6.18 test images ran through it: each was renamed, kexec'd once with its
+  own dtb, and the next start went back to HyperOS normally (watchdog resets, a panic restart and one forced
+  restart after a hang). Normal boots (slot `_a`, kexec, Android) are unchanged. The 6.18 reached userspace on the
+  sixth run (see HyAndSSM-Kernel AGENTS). Seen: the 6.18 did not find the ramdisk passed with the test image
+  (rdinit=/init missing); its /init was built into the Image instead. Not investigated yet.

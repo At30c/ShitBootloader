@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * ShitBootloader (SM) 0.3.0: first process (/init) of the boot.img ramdisk.
+ * ShitBootloader (SM) 0.3.1: first process (/init) of the boot.img ramdisk.
  *
  * Samsung's S-Boot loads boot.img as usual; the kernel runs this program instead of Android's
  * init. It:
@@ -53,7 +53,7 @@
 #include "display.h"
 #include "slots.h"
 
-#define VERSION "0.3.0"
+#define VERSION "0.3.1"
 #define INIT_ANDROID "/init.android"
 #define FIRMWARE_RAMDISK "/lib/firmware"
 #define FIRMWARE_SYSFS "/sys/class/firmware"
@@ -81,6 +81,13 @@
 #define ROLLBACK_NOTE SBL_DIR "/rollback"
 /* Test hook: the next N boots of kernels started by the loader fail on purpose (test_fail_boot). */
 #define TEST_FAIL_BOOTS SBL_DIR "/test_fail_boots"
+/*
+ * One-shot test kernel (17/12/2026, the HyAndSSM 6.18 work): a boot.img v2 with its own device
+ * tree. The loader renames it to test_boot.img.used before the kexec, so it runs once; the next
+ * start is a normal one. No slot state, failure counter or kernel trial is touched.
+ */
+#define TEST_BOOT SBL_DIR "/test_boot.img"
+#define TEST_BOOT_USED SBL_DIR "/test_boot.img.used"
 /*
  * From the 2nd failed boot in a row: the loader rolls back when it can (unconfirmed slot with a
  * bootable other slot, or a kernel trial with a backup); otherwise the SBL asks (Boot problem).
@@ -1159,6 +1166,31 @@ static int loader_boot(void)
 
 	close_touch();
 	slot = choose_slot();
+	if (!mount_cache() && !access(TEST_BOOT, F_OK)) {
+		/* Consumed first: if this kernel never comes back, the next start is a normal one. */
+		if (rename(TEST_BOOT, TEST_BOOT_USED)) {
+			klog("loader: test image not renamed (%d); ignored\n", errno);
+		} else {
+			int dfd = open(SBL_DIR, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+			if (dfd >= 0) {
+				fsync(dfd);
+				close(dfd);
+			}
+			show(0, 1000, "Booting test kernel...", NULL, NULL);
+			if (!kexec_test_image(TEST_BOOT_USED, slot < 0 ? 0 : slot)) {
+				klog("loader: starting the one-shot test kernel with kexec\n");
+				watch_firmware();
+				write_sbl_log();
+				umount_prism();
+				umount_cache();
+				kexec_now();
+				/* kexec reboot failed: go on with the normal boot. */
+				mount_cache();
+			}
+			klog("loader: test kernel not started; normal boot\n");
+		}
+	}
 	for (int attempt = 0; attempt < SLOT_COUNT; attempt++) {
 		if (slot < 0 || tried[slot]) {
 			slot = -1;

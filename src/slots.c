@@ -737,7 +737,42 @@ struct kexec_segment_raw {
 
 static size_t page_up(size_t v) { return (v + PAGE - 1) & ~(PAGE - 1); }
 
-int kexec_slot(int slot)
+/*
+ * The device tree of a boot.img header v2 (dtb section), for kernels that do not run on the
+ * Samsung tree (the HyAndSSM 6.18 test kernel). The sections follow the header, each one rounded
+ * up to the page size: kernel, ramdisk, second, recovery_dtbo, dtb. NULL when there is none.
+ */
+static uint8_t *image_dtb(int fd, const uint8_t *hdr, uint32_t page, size_t *len)
+{
+	uint32_t version = get32(hdr + 40), dtb_size;
+	uint64_t off = page;
+	uint8_t *dtb;
+
+	if (version < 2)
+		return NULL;
+	dtb_size = get32(hdr + 1648);
+	if (dtb_size < 40 || dtb_size > MB2)
+		return NULL;
+	off += (uint64_t)(get32(hdr + 8) + page - 1) / page * page;    /* kernel */
+	off += (uint64_t)(get32(hdr + 16) + page - 1) / page * page;   /* ramdisk */
+	off += (uint64_t)(get32(hdr + 24) + page - 1) / page * page;   /* second */
+	off += (uint64_t)(get32(hdr + 1632) + page - 1) / page * page; /* recovery_dtbo */
+	dtb = malloc(dtb_size);
+	if (!dtb || pread(fd, dtb, dtb_size, off) != (ssize_t)dtb_size || be32(dtb) != 0xd00dfeed) {
+		free(dtb);
+		return NULL;
+	}
+	*len = dtb_size;
+	return dtb;
+}
+
+/*
+ * Loads the boot.img open on fd for kexec. label names it in the log; slot goes into the command
+ * line (androidboot.sbl.slot). With test set, the image is the one-shot test kernel: its own
+ * device tree (required) replaces the Samsung one, and the command line gets sbl.test=1.
+ * Closes fd.
+ */
+static int kexec_fd(int fd, int slot, const char *label, int test)
 {
 	uint8_t hdr[2048], *img = NULL, *ramdisk = NULL, *fdt = NULL, *newfdt = NULL;
 	uint32_t kernel_size, ramdisk_size, page, purgatory[14];
@@ -747,13 +782,8 @@ int kexec_slot(int slot)
 	size_t fdt_len = 0, newfdt_len = 0;
 	char cmdline[4096];
 	struct kexec_segment_raw seg[4];
-	int fd = -1, ret = -EINVAL;
+	int ret = -EINVAL;
 
-	if ((fd = open_slot(slot)) < 0) {
-		klog("kexec: slot %s image not found (%s)\n", slot_suffix[slot],
-		     sbl_loader() ? slot_file[slot][0] : slot_part[slot]);
-		return -ENOENT;
-	}
 	if (pread(fd, hdr, sizeof(hdr), 0) != sizeof(hdr) || memcmp(hdr, BOOT_MAGIC, 8))
 		goto out;
 	kernel_size = get32(hdr + 8);
@@ -769,7 +799,7 @@ int kexec_slot(int slot)
 		goto out;
 	/* arm64 Image header: text_offset at 8, image_size at 16, magic "ARMd" at 56. */
 	if (kernel_size < 64 || memcmp(img + 56, "ARM\x64", 4)) {
-		klog("kexec: slot %s kernel is not a raw arm64 Image\n", slot_suffix[slot]);
+		klog("kexec: %s kernel is not a raw arm64 Image\n", label);
 		goto out;
 	}
 	text_offset = get32(img + 8) | (uint64_t)get32(img + 12) << 32;
@@ -809,8 +839,19 @@ int kexec_slot(int slot)
 	text_end = page_up(text_end + 1);
 	klog("kexec: reserving the old kernel text 0x%lx-0x%lx (EL3 read-only)\n", (unsigned long)text_start,
 	     (unsigned long)text_end);
-	fdt = read_file("/sys/firmware/fdt", &fdt_len);
+	if (test) {
+		fdt = image_dtb(fd, hdr, page, &fdt_len);
+		if (!fdt) {
+			klog("kexec: %s image has no device tree (boot.img v2 dtb section)\n", label);
+			goto out;
+		}
+		klog("kexec: %s image device tree, %zu bytes\n", label, fdt_len);
+	} else {
+		fdt = read_file("/sys/firmware/fdt", &fdt_len);
+	}
 	build_cmdline(cmdline, sizeof(cmdline), slot);
+	if (test)
+		snprintf(cmdline + strlen(cmdline), sizeof(cmdline) - strlen(cmdline), " sbl.test=1");
 	newfdt = fdt ? fdt_with_chosen(fdt, fdt_len, cmdline, initrd_addr, initrd_addr + ramdisk_size,
 				       text_start, text_end - text_start, &newfdt_len) : NULL;
 	if (!newfdt || newfdt_len > MB2) {
@@ -857,8 +898,8 @@ int kexec_slot(int slot)
 	seg[3] = (struct kexec_segment_raw){ ramdisk, ramdisk_size, (void *)initrd_addr, page_up(ramdisk_size) };
 	klog("kexec: dtb at 0x%lx, purgatory at 0x%lx, ramdisk at 0x%lx\n", (unsigned long)dtb_addr,
 	     (unsigned long)purgatory_addr, (unsigned long)initrd_addr);
-	klog("kexec: slot %s, Image %u bytes at 0x%lx, ramdisk %u bytes, dtb %zu bytes, cmdline %zu bytes\n",
-	     slot_suffix[slot], kernel_size, (unsigned long)kernel_addr, ramdisk_size, newfdt_len,
+	klog("kexec: %s, Image %u bytes at 0x%lx, ramdisk %u bytes, dtb %zu bytes, cmdline %zu bytes\n",
+	     label, kernel_size, (unsigned long)kernel_addr, ramdisk_size, newfdt_len,
 	     strlen(cmdline));
 	if (syscall(__NR_kexec_load, purgatory_addr, ramdisk_size ? 4 : 3, seg, 0)) {
 		ret = -errno;
@@ -868,7 +909,7 @@ int kexec_slot(int slot)
 	ret = 0;
 out:
 	if (ret == -EINVAL)
-		klog("kexec: invalid boot image in slot %s\n", slot_suffix[slot]);
+		klog("kexec: invalid boot image (%s)\n", label);
 	if (fd >= 0)
 		close(fd);
 	free(img);
@@ -876,6 +917,29 @@ out:
 	free(fdt);
 	free(newfdt);
 	return ret;
+}
+
+int kexec_slot(int slot)
+{
+	int fd = open_slot(slot);
+
+	if (fd < 0) {
+		klog("kexec: slot %s image not found (%s)\n", slot_suffix[slot],
+		     sbl_loader() ? slot_file[slot][0] : slot_part[slot]);
+		return -ENOENT;
+	}
+	return kexec_fd(fd, slot, slot_suffix[slot], 0);
+}
+
+int kexec_test_image(const char *path, int slot)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+
+	if (fd < 0) {
+		klog("kexec: test image %s not readable: %d\n", path, errno);
+		return -ENOENT;
+	}
+	return kexec_fd(fd, slot, "test", 1);
 }
 
 void kexec_now(void)

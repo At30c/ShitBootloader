@@ -22,6 +22,7 @@ int slot_index(const char *suffix);
 int slot_roll_back(int slot);
 int restore_boot_from_prism(const char *name);
 int kexec_slot(int slot);
+int kexec_test_image(const char *path, int slot);
 void kexec_now(void);
 int in_kexec_kernel(void);
 int sbl_loader(void);
