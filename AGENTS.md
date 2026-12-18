@@ -273,3 +273,13 @@ The entries below, from 24/11 to 02/12/2026, are the text recovered from the ses
   restart after a hang). Normal boots (slot `_a`, kexec, Android) are unchanged. The 6.18 reached userspace on the
   sixth run (see HyAndSSM-Kernel AGENTS). Seen: the 6.18 did not find the ramdisk passed with the test image
   (rdinit=/init missing); its /init was built into the Image instead. Not investigated yet.
+- 0.3.2 (17/12/2026): `fdt_with_chosen` writes bootargs and linux,initrd-start/end right after the /chosen
+  BEGIN_NODE instead of before its END_NODE. In a flattened tree a node's properties come before its subnodes and
+  Linux ignores a property after one; the Samsung /chosen has no subnode, but the HyAndSSM 6.18 one has a
+  simple-framebuffer, so the 6.18 saw no initrd and not the loader's command line. Host test (the function built
+  with gcc against both trees): the 6.18 tree gets the three properties first; the Samsung tree
+  (/sys/firmware/fdt) gives the same content as 0.3.1 (sorted dtc output identical). Built with HyOS990's NDK
+  r25c (`SBL_NDK_DIR`) on the 0028 loader kernel: HyOS990 `out/diagnostics/sbl-0.3.2/loader/` (fe11ff99...).
+  On the device the same day (0.3.1 kept on prism as `boot_loader_0.3.1.img`): the 6.18 test image showed the
+  initrd in /chosen, "Unpacking initramfs..." and the file only the loader's ramdisk carries; the normal boot to
+  HyperOS is unchanged.

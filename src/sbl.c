@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * ShitBootloader (SM) 0.3.1: first process (/init) of the boot.img ramdisk.
+ * ShitBootloader (SM) 0.3.2: first process (/init) of the boot.img ramdisk.
  *
  * Samsung's S-Boot loads boot.img as usual; the kernel runs this program instead of Android's
  * init. It:
@@ -53,7 +53,7 @@
 #include "display.h"
 #include "slots.h"
 
-#define VERSION "0.3.1"
+#define VERSION "0.3.2"
 #define INIT_ANDROID "/init.android"
 #define FIRMWARE_RAMDISK "/lib/firmware"
 #define FIRMWARE_SYSFS "/sys/class/firmware"

@@ -498,8 +498,12 @@ static void put_u64_prop(uint8_t **o, uint32_t nameoff, uint64_t v)
 
 /*
  * Copies the tree, replacing bootargs, linux,initrd-start and linux,initrd-end of /chosen
- * (created when missing), and adds [rsv_base, rsv_base + rsv_size) to the memory reservation map
- * (/memreserve/) when rsv_size is not 0. Returns the new blob (malloc) or NULL.
+ * (created when missing). The new properties go right after the /chosen BEGIN_NODE: in a
+ * flattened tree the properties of a node come before its subnodes, and Linux ignores a property
+ * after one. The Samsung /chosen has no subnode; a mainline one has (a simple-framebuffer), and
+ * written at its end the initrd and command line were lost (HyAndSSM 6.18, 17/12/2026). It
+ * also adds [rsv_base, rsv_base + rsv_size) to the memory reservation map (/memreserve/) when
+ * rsv_size is not 0. Returns the new blob (malloc) or NULL.
  */
 static uint8_t *fdt_with_chosen(const uint8_t *fdt, size_t fdt_len, const char *bootargs,
 				uint64_t initrd_start, uint64_t initrd_end, uint64_t rsv_base,
@@ -513,6 +517,7 @@ static uint8_t *fdt_with_chosen(const uint8_t *fdt, size_t fdt_len, const char *
 	const uint8_t *p, *end, *r;
 	uint32_t n_args, n_start, n_end;
 	int depth = 0, in_chosen = 0, chosen_seen = 0;
+	int emit_chosen = 0;
 
 	if (fdt_len < 40 || be32(fdt) != 0xd00dfeed || be32(fdt + 4) > fdt_len)
 		return NULL;
@@ -566,15 +571,12 @@ static uint8_t *fdt_with_chosen(const uint8_t *fdt, size_t fdt_len, const char *
 			if (depth == 2 && (!strcmp(name, "chosen") || !strncmp(name, "chosen@", 7))) {
 				in_chosen = 1;
 				chosen_seen = 1;
+				emit_chosen = 1;
 			}
 		} else if (tok == 2) { /* END_NODE */
 			next = p + 4;
-			if (in_chosen && depth == 2) {
-				put_prop(&o, n_args, bootargs, args_len);
-				put_u64_prop(&o, n_start, initrd_start);
-				put_u64_prop(&o, n_end, initrd_end);
+			if (in_chosen && depth == 2)
 				in_chosen = 0;
-			}
 			if (depth == 1 && !chosen_seen) {
 				put_be32(&o, 1);
 				memcpy(o, "chosen\0\0", 8);
@@ -613,6 +615,12 @@ static uint8_t *fdt_with_chosen(const uint8_t *fdt, size_t fdt_len, const char *
 		memcpy(o, p, next - p);
 		o += next - p;
 		p = next;
+		if (emit_chosen) {
+			put_prop(&o, n_args, bootargs, args_len);
+			put_u64_prop(&o, n_start, initrd_start);
+			put_u64_prop(&o, n_end, initrd_end);
+			emit_chosen = 0;
+		}
 	}
 
 	{
