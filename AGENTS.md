@@ -307,4 +307,6 @@ the device: slot-3 of hyos990-logs has motivo=boot-confirmed, boot=confirmed. No
 `decon_pan_display` and the DECON had hibernated before the first frame; on that SoC (device tree model with "Exynos961") the SBL now shows each
 frame with FBIOPUT_VSCREENINFO. Confirmed by the owner: the menu shows during the countdown. The previous boot is judged confirmed, counter 0.
 **0.3.6**: the selection was orange: the driver reports BGRA offsets but scans out ABGR, so red and blue are swapped for the
-drawing on that SoC. Flashed and booting; colors, taps and Volume +/- still to be confirmed. The S20+ keeps FBIOPAN_DISPLAY and its offsets.
+drawing on that SoC. Flashed and confirmed by the owner: colors, pause by
+touch, tap on "Boot system", Volume + (recovery) and Volume - (Download). Vibration is not felt (60 ms pulse); left out by the owner. HyOS990
+packages for this phone include the menu (`BOOTLOADER_MENU=yes` in its device.conf). The S20+ keeps FBIOPAN_DISPLAY and its offsets.
