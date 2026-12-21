@@ -45,7 +45,7 @@ fi
 for fw in "${firmwares[@]}"; do
     [[ -f $fw && ${fw##*/} =~ ^[A-Za-z0-9._-]+$ ]] || fail "invalid firmware: $fw"
 done
-(( ${#firmwares[@]} )) || printf -- '- Warning: no --firmware; the vibrator will not work in the SBL.\n' >&2
+(( ${#firmwares[@]} )) || printf -- '- Warning: no --firmware; a vibrator that loads firmware (Galaxy S20+) will not work in the SBL.\n' >&2
 mkdir -p "$out"; out=$(cd -- "$out" && pwd)
 sbl_check
 

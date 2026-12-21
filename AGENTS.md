@@ -289,3 +289,11 @@ The entries below, from 24/11 to 02/12/2026, are the text recovered from the ses
   Built on the 0029 loader kernel: HyOS990 `out/diagnostics/sbl-0.3.3/loader/` (44013a79...); 0.3.2 kept on prism as
   `boot_loader_0.3.2.img`. Seen working: "DECON configuration kept for the test kernel" and the 6.18 read the kept
   configuration. Normal boots unchanged.
+
+## Galaxy M21s / F41 (SM-F415F), stage 1 image (21/12/2026)
+
+`scripts/build.sh --model F415F` on the HyOS990 boot.img of the M21s builds without source changes (same boot.img layout as the S20+;
+fbdev 1080x2340, two pages, `timed_output` vibrator that loads no firmware). It is a normal, non-loader build: menu, recovery, Download,
+logs and failed boot counter, Android on the same kernel, no kexec. **Not flashed yet.** Do not create `kexec_enable` on this
+phone: `KERNEL_LIMIT` in slots.c is still the S20+ one, and the 9611 has `el2_code` at 0x87000000. The missing `--firmware` warning now names
+the S20+. Survey and next stages: HyOS990 `devices/f41/AGENTS.md`.
