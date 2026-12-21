@@ -53,7 +53,7 @@
 #include "display.h"
 #include "slots.h"
 
-#define VERSION "0.3.3"
+#define VERSION "0.3.4"
 #define INIT_ANDROID "/init.android"
 #define FIRMWARE_RAMDISK "/lib/firmware"
 #define FIRMWARE_SYSFS "/sys/class/firmware"
@@ -996,6 +996,28 @@ static void reboot_to(const char *reason)
 	klog("reboot failed: %d\n", errno);
 }
 
+/*
+ * The HyOS990 kernel log collector (hyos-cachelog) mounts CACHE on LOG_MOUNTPOINT in the /dev of PID 1
+ * and copies its logs there every second until the first copy, then every 30 s. During the menu
+ * that mount landed in the SBL /dev, which start_android() drops; by the next copy SELinux was
+ * enforcing and refused to mount again (EACCES), so the copy with boot=confirmed was never written and
+ * every confirmed boot counted as a failure (Galaxy M21s, 21/12/2026). A plain file at the mount
+ * point makes the collector fail (ENOTDIR) and try again each second, until the first stage init of
+ * Android puts its own /dev on top.
+ */
+#define LOG_MOUNTPOINT "/dev/.hyos990-cache-root"
+static int hold_log_collector;
+
+static void block_log_mountpoint(void)
+{
+	int fd = open(LOG_MOUNTPOINT, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+
+	if (fd < 0)
+		klog("log collector not held: %d\n", errno);
+	else
+		close(fd);
+}
+
 /* Undoes the SBL mounts and executes Android's init in this process (PID 1). */
 static void start_android(char **envp)
 {
@@ -1008,6 +1030,9 @@ static void start_android(char **envp)
 	umount2("/sys", MNT_DETACH);
 	umount2("/proc", MNT_DETACH);
 	umount2("/dev", MNT_DETACH);
+	/* The /dev directory of the ramdisk, visible until init mounts its own. */
+	if (hold_log_collector)
+		block_log_mountpoint();
 	execve(INIT_ANDROID, args, envp);
 
 	/* Without Android's init there is no boot: go back to recovery so the user can repair. */
@@ -1292,6 +1317,8 @@ int main(int argc, char **argv, char **envp)
 		return 1;
 	}
 	klog("ShitBootloader %s started\n", VERSION);
+	hold_log_collector = 1;
+	block_log_mountpoint();
 
 	firmware_requests(1, 0);
 	display_ok = !display_open();

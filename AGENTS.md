@@ -294,6 +294,13 @@ The entries below, from 24/11 to 02/12/2026, are the text recovered from the ses
 
 `scripts/build.sh --model F415F` on the HyOS990 boot.img of the M21s builds without source changes (same boot.img layout as the S20+;
 fbdev 1080x2340, two pages, `timed_output` vibrator that loads no firmware). It is a normal, non-loader build: menu, recovery, Download,
-logs and failed boot counter, Android on the same kernel, no kexec. **Not flashed yet.** Do not create `kexec_enable` on this
+logs and failed boot counter, Android on the same kernel, no kexec. Flashed on 21/12/2026 (below). Do not create `kexec_enable` on this
 phone: `KERNEL_LIMIT` in slots.c is still the S20+ one, and the 9611 has `el2_code` at 0x87000000. The missing `--firmware` warning now names
 the S20+. Survey and next stages: HyOS990 `devices/f41/AGENTS.md`.
+
+First boots on the M21s (21/12/2026): 0.3.3 opened the framebuffer (1080x2340), found the volume keys and the touchscreen, waited 5 s and
+started Android. Every confirmed boot was counted as a failure, though: the HyOS990 log collector made its first copy, and its CACHE mount,
+during the menu; the mount was lost with the SBL /dev and SELinux refused a new one, so boot=confirmed was never written.
+**0.3.4** holds the collector with a plain file at its mount point until Android's init mounts /dev (non-kexec start only). Checked on
+the device: slot-3 of hyos990-logs has motivo=boot-confirmed, boot=confirmed. Pending: the SBL reading that result on the next start,
+taps, Volume +/-, and what the screen showed (the owner's report). Not run on the S20+.
