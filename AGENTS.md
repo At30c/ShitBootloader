@@ -302,5 +302,9 @@ First boots on the M21s (21/12/2026): 0.3.3 opened the framebuffer (1080x2340), 
 started Android. Every confirmed boot was counted as a failure, though: the HyOS990 log collector made its first copy, and its CACHE mount,
 during the menu; the mount was lost with the SBL /dev and SELinux refused a new one, so boot=confirmed was never written.
 **0.3.4** holds the collector with a plain file at its mount point until Android's init mounts /dev (non-kexec start only). Checked on
-the device: slot-3 of hyos990-logs has motivo=boot-confirmed, boot=confirmed. Pending: the SBL reading that result on the next start,
-taps, Volume +/-, and what the screen showed (the owner's report). Not run on the S20+.
+the device: slot-3 of hyos990-logs has motivo=boot-confirmed, boot=confirmed. Not run on the S20+.
+**0.3.5**: the owner saw the menu only after the 5 s. The dpu20 driver (Exynos 9610/9611) does not set up the DECON window in
+`decon_pan_display` and the DECON had hibernated before the first frame; on that SoC (device tree model with "Exynos961") the SBL now shows each
+frame with FBIOPUT_VSCREENINFO. Confirmed by the owner: the menu shows during the countdown. The previous boot is judged confirmed, counter 0.
+**0.3.6**: the selection was orange: the driver reports BGRA offsets but scans out ABGR, so red and blue are swapped for the
+drawing on that SoC. Flashed and booting; colors, taps and Volume +/- still to be confirmed. The S20+ keeps FBIOPAN_DISPLAY and its offsets.

@@ -59,6 +59,7 @@ static const struct rgb BLUE = { 24, 170, 245 };
 static const struct rgb HINT = { 140, 140, 140 };
 
 static int fb = -1, page;
+static int full_update;
 static uint8_t *mem;
 static size_t mem_size;
 static struct fb_var_screeninfo var;
@@ -320,6 +321,33 @@ int display_hit(const struct display_menu *m, int x, int y)
 
 /* --- Framebuffer --------------------------------------------------------------------------- */
 
+/*
+ * The dpu20 driver of the Exynos 9610/9611 never sets up the DECON window in decon_pan_display (the
+ * decon_set_par call is disabled there, unlike dpu30 of the Exynos 990). The DECON hibernates between
+ * the unblank and the first frame and loses its registers, so the frames sent with FBIOPAN_DISPLAY did
+ * not reach the panel during the menu (Galaxy M21s, 21/12/2026). FBIOPUT_VSCREENINFO goes through
+ * decon_set_par and then the same pan.
+ *
+ * That driver also reports BGRA pixel offsets (red at bit 16) but its pan scans the buffer out as
+ * ABGR_8888 (red at bit 0): the blue selection was orange. display_open() swaps the two offsets for
+ * the drawing; the driver writes its own values again on each FBIOPUT_VSCREENINFO.
+ */
+static int is_dpu20(void)
+{
+	char model[128];
+	ssize_t n;
+	int f = open("/proc/device-tree/model", O_RDONLY | O_CLOEXEC);
+
+	if (f < 0)
+		return 0;
+	n = read(f, model, sizeof(model) - 1);
+	close(f);
+	if (n <= 0)
+		return 0;
+	model[n] = 0;
+	return strstr(model, "Exynos961") != NULL;
+}
+
 static void present(void)
 {
 	struct fb_var_screeninfo v = var;
@@ -330,6 +358,17 @@ static void present(void)
 	for (j = 0; j < height; j++)
 		memcpy(line + (size_t)j * fix.line_length, frame + (size_t)j * width, (size_t)width * 4);
 	v.yoffset = var.yres * target;
+	if (full_update) {
+		v.activate = FB_ACTIVATE_NOW | FB_ACTIVATE_FORCE;
+		if (!ioctl(fb, FBIOPUT_VSCREENINFO, &v)) {
+			page = target;
+			return;
+		}
+		klog("display: FBIOPUT_VSCREENINFO failed: %d; panning only\n", errno);
+		full_update = 0;
+		v = var;
+		v.yoffset = var.yres * target;
+	}
 	if (ioctl(fb, FBIOPAN_DISPLAY, &v)) {
 		klog("display: FBIOPAN_DISPLAY failed: %d\n", errno);
 		return;
@@ -353,6 +392,7 @@ int display_open(void)
 		goto fail;
 	}
 	mem_size = fix.smem_len;
+	full_update = is_dpu20();
 	klog("display: %ux%u, %u bpp, line %u, virtual %ux%u, offset %u,%u, memory %u\n",
 	     var.xres, var.yres, var.bits_per_pixel, fix.line_length, var.xres_virtual,
 	     var.yres_virtual, var.xoffset, var.yoffset, fix.smem_len);
@@ -362,6 +402,10 @@ int display_open(void)
 		klog("display: unsupported format\n");
 		r = -EINVAL;
 		goto fail;
+	}
+	if (full_update && var.red.offset == 16 && var.blue.offset == 0) {
+		var.red.offset = 0;
+		var.blue.offset = 16;
 	}
 	mem = mmap(NULL, mem_size, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
 	if (mem == MAP_FAILED) {

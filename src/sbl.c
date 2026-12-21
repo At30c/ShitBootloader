@@ -53,7 +53,7 @@
 #include "display.h"
 #include "slots.h"
 
-#define VERSION "0.3.4"
+#define VERSION "0.3.6"
 #define INIT_ANDROID "/init.android"
 #define FIRMWARE_RAMDISK "/lib/firmware"
 #define FIRMWARE_SYSFS "/sys/class/firmware"
